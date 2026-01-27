@@ -2,14 +2,15 @@
 
 Checks if you should reboot your NixOS machine after an upgrade brought in new goodies. :)
 
-This is a pure Nix/bash implementation - no Rust toolchain required.
+This is a pure Nix/bash implementation - no Rust toolchain required, no additional dependencies.
 
 ## What it does
 
 1. Compares the booted system (`/run/booted-system`) against the current profile (`/nix/var/nix/profiles/system`)
 2. If they differ, checks whether kernel or systemd have been **upgraded** (ignores downgrades)
-3. Creates `/var/run/reboot-required` with the reason if a reboot is needed
-4. Exits with code 2 if reboot required, 0 otherwise
+3. Detects running services with stale unit files (`NeedDaemonReload=yes`)
+4. Creates `/var/run/reboot-required` with the reason if a reboot is needed
+5. Exits with code 2 if reboot required, 0 otherwise
 
 ## Usage
 ```bash
@@ -21,6 +22,16 @@ nixos-needsreboot --dry-run
 
 # Show version
 nixos-needsreboot --version
+
+# Show help
+nixos-needsreboot --help
+```
+
+## Example output
+```
+Linux Kernel (6.6.50 -> 6.6.52)
+Stale service: nginx.service
+Stale service: sshd.service
 ```
 
 ## Installation
@@ -57,7 +68,7 @@ Or use the overlay:
 
 - `0` - No reboot required
 - `1` - Error (not root, not NixOS)
-- `2` - Reboot required
+- `2` - Reboot required (or stale services detected)
 
 ## License
 
