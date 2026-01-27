@@ -1,9 +1,6 @@
 {
   description = "Check if NixOS needs a reboot after system updates";
 
-  # inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
-
-  # Always use the stable release on flakehub.
   inputs.nixpkgs.url = "https://flakehub.com/f/NixOS/nixpkgs/*.tar.gz";
 
   outputs = { self, nixpkgs }:
@@ -26,10 +23,10 @@
           nixos-needsreboot = pkgs.writeShellApplication {
             name = "nixos-needsreboot";
 
-            runtimeInputs = with pkgs; [ coreutils gnused ];
+            runtimeInputs = with pkgs; [ coreutils gnused systemd ];
 
             text = ''
-              VERSION="0.2.0"
+              VERSION="0.3.0"
               OLD_SYSTEM_PATH="/run/booted-system"
               NEW_SYSTEM_PATH="/nix/var/nix/profiles/system"
               NIXOS_NEEDS_REBOOT="/var/run/reboot-required"
@@ -43,6 +40,20 @@
                     ;;
                   --dry-run)
                     DRY_RUN=true
+                    ;;
+                  --help|-h)
+                    echo "Usage: nixos-needsreboot [OPTIONS]"
+                    echo ""
+                    echo "Options:"
+                    echo "  --dry-run  Print what would be written (no root required)"
+                    echo "  --version  Print version"
+                    echo "  --help     Show this help"
+                    echo ""
+                    echo "Exit codes:"
+                    echo "  0  No reboot required"
+                    echo "  1  Error"
+                    echo "  2  Reboot required"
+                    exit 0
                     ;;
                 esac
               done
@@ -108,9 +119,28 @@
                 return 1
               }
 
+              check_stale_services() {
+                local stale=""
+                local unit
+
+                # Skip if systemctl not available
+                command -v systemctl &>/dev/null || return
+
+                while IFS= read -r unit; do
+                  [[ -z "$unit" ]] && continue
+                  # NeedDaemonReload=yes means unit file changed, service running stale code
+                  if [[ "$(systemctl show "$unit" --property=NeedDaemonReload --value 2>/dev/null)" == "yes" ]]; then
+                    stale+="Stale service: ''${unit}"$'\n'
+                  fi
+                done < <(systemctl list-units --type=service --state=running --no-legend --plain 2>/dev/null | awk '{print $1}')
+
+                echo -n "$stale"
+              }
+
               check_upgrades() {
                 local reason=""
 
+                # Check kernel
                 if [[ -L "''${OLD_SYSTEM_PATH}/kernel" && -L "''${NEW_SYSTEM_PATH}/kernel" ]]; then
                   local old_kernel_store new_kernel_store
                   old_kernel_store=$(readlink -f "''${OLD_SYSTEM_PATH}/kernel")
@@ -132,6 +162,7 @@
                   fi
                 fi
 
+                # Check systemd
                 if [[ -L "''${OLD_SYSTEM_PATH}/systemd" && -L "''${NEW_SYSTEM_PATH}/systemd" ]]; then
                   local old_systemd_store new_systemd_store
                   old_systemd_store=$(readlink -f "''${OLD_SYSTEM_PATH}/systemd")
@@ -150,9 +181,17 @@
                   fi
                 fi
 
+                # Check stale services
+                local stale_services
+                stale_services=$(check_stale_services)
+                if [[ -n "$stale_services" ]]; then
+                  reason+="$stale_services"
+                fi
+
                 echo -n "$reason"
               }
 
+              # Check if reboot-required file already exists
               if [[ -f "$NIXOS_NEEDS_REBOOT" ]]; then
                 cat "$NIXOS_NEEDS_REBOOT"
                 exit 2
