@@ -26,7 +26,7 @@
           nixos-needsreboot = pkgs.writeShellApplication {
             name = "nixos-needsreboot";
 
-            runtimeInputs = with pkgs; [ coreutils gnused systemd ];
+            runtimeInputs = with pkgs; [ coreutils findutils systemd ];
 
             text = ''
               VERSION="0.3.0"
@@ -76,7 +76,7 @@
                 local kernel_path="$1"
                 local modules_dir="''${kernel_path}/lib/modules"
                 if [[ -d "$modules_dir" ]]; then
-                  ls "$modules_dir" | head -1
+                  find "$modules_dir" -maxdepth 1 -mindepth 1 -type d -printf '%f\n' | head -1
                 fi
               }
 
@@ -87,7 +87,7 @@
 
               normalize_version() {
                 local ver="$1"
-                echo "$ver" | sed 's/-rc/./'
+                echo "''${ver//-rc/.}"
               }
 
               is_upgrade() {
@@ -126,12 +126,10 @@
                 local stale=""
                 local unit
 
-                # Skip if systemctl not available
                 command -v systemctl &>/dev/null || return
 
                 while IFS= read -r unit; do
                   [[ -z "$unit" ]] && continue
-                  # NeedDaemonReload=yes means unit file changed, service running stale code
                   if [[ "$(systemctl show "$unit" --property=NeedDaemonReload --value 2>/dev/null)" == "yes" ]]; then
                     stale+="Stale service: ''${unit}"$'\n'
                   fi
@@ -143,7 +141,6 @@
               check_upgrades() {
                 local reason=""
 
-                # Check kernel
                 if [[ -L "''${OLD_SYSTEM_PATH}/kernel" && -L "''${NEW_SYSTEM_PATH}/kernel" ]]; then
                   local old_kernel_store new_kernel_store
                   old_kernel_store=$(readlink -f "''${OLD_SYSTEM_PATH}/kernel")
@@ -165,7 +162,6 @@
                   fi
                 fi
 
-                # Check systemd
                 if [[ -L "''${OLD_SYSTEM_PATH}/systemd" && -L "''${NEW_SYSTEM_PATH}/systemd" ]]; then
                   local old_systemd_store new_systemd_store
                   old_systemd_store=$(readlink -f "''${OLD_SYSTEM_PATH}/systemd")
@@ -184,7 +180,6 @@
                   fi
                 fi
 
-                # Check stale services
                 local stale_services
                 stale_services=$(check_stale_services)
                 if [[ -n "$stale_services" ]]; then
@@ -194,7 +189,6 @@
                 echo -n "$reason"
               }
 
-              # Check if reboot-required file already exists
               if [[ -f "$NIXOS_NEEDS_REBOOT" ]]; then
                 cat "$NIXOS_NEEDS_REBOOT"
                 exit 2
