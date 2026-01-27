@@ -1,6 +1,9 @@
 {
   description = "Check if NixOS needs a reboot after system updates";
+  
+  # inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 
+  # Always use the stable release on flakehub.
   inputs.nixpkgs.url = "https://flakehub.com/f/NixOS/nixpkgs/*.tar.gz";
 
   outputs = { self, nixpkgs }:
