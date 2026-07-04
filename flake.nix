@@ -156,8 +156,8 @@
               exit 2
             fi
 
-            old_version=$(< "''${OLD_SYSTEM_PATH}/nixos-version" 2>/dev/null || echo "")
-            new_version=$(< "''${NEW_SYSTEM_PATH}/nixos-version" 2>/dev/null || echo "")
+            old_version=$(cat "''${OLD_SYSTEM_PATH}/nixos-version" 2>/dev/null || echo "")
+            new_version=$(cat "''${NEW_SYSTEM_PATH}/nixos-version" 2>/dev/null || echo "")
 
             if [[ "$old_version" == "$new_version" ]]; then
               echo "DEBUG: you are using the latest NixOS generation, no need to reboot" >&2
